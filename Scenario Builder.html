@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenario Builder</title>
+<meta name="claude:search" content="A builder for Carmen Sandiego-style branching scenarios. Designers write scenes with a picture or video, story text and choice buttons, connect them, add evidence to collect, wrong turns that learners must fix, endings and a debrief, then test-play and download a ready-to-post game file. Also called a choose-your-own-adventure editor or interactive story maker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=VT323&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly workbench, plain words for designers who read literally
+   IDEA: a case-file desk where you assemble scenes for the game
+   PICTURE: the scene editor itself, open mid-use on the example story
+   COLOUR and TYPE: same warm paper + teal as the game, Inter
+   LAYOUT: scene list left, editor right, test-play takes the whole screen */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f3efe7,#17171b);--panel:light-dark(#fffdf9,#222228);--ink:light-dark(#1f2430,#ecebe7);--muted:light-dark(#5d6472,#a6a8b0);
+  --line:light-dark(#e2dacb,#383842);--chip:light-dark(#efe8da,#2e2e36);--accent:light-dark(#0f766e,#3bb8aa);--accent-ink:light-dark(#fff,#0b1f1d);
+  --err:light-dark(#b42318,#ff8a80);--err-bg:light-dark(#fdecea,#3a1f1d);--warn:light-dark(#92400e,#f6c177);--warn-bg:light-dark(#fef3c7,#3a2f17);--good:light-dark(#15803d,#6fdc8c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{display:flex;flex-direction:column}
+.brand b{font-size:1.05rem;font-weight:800;letter-spacing:-.01em}
+.brand span{font-size:.82rem;color:var(--muted)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:7px;min-height:40px;border:1px solid var(--line);background:var(--panel);padding:7px 14px;border-radius:999px;cursor:pointer;font-weight:600;font-size:.9rem}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.ghost{background:transparent}
+.btn.danger{color:var(--err)}
+.btn.small{min-height:32px;padding:4px 10px;font-size:.82rem}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,.nav:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pill{border-radius:999px;padding:1px 8px;font-size:.76rem;font-weight:700;background:var(--chip);color:var(--muted)}
+.pill.err{background:var(--err-bg);color:var(--err)} .pill.ok{background:light-dark(#dcfce7,#183a24);color:var(--good)}
+.wrap{display:grid;grid-template-columns:290px minmax(0,1fr);height:calc(100vh - 61px)}
+.side{overflow:auto;border-right:1px solid var(--line);padding:14px 12px 20px;display:flex;flex-direction:column;gap:4px}
+.main{overflow:auto;padding:20px clamp(14px,3vw,36px) 60px}
+.nav{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;padding:9px 10px;border-radius:10px;cursor:pointer;font-weight:600}
+.nav:hover{background:var(--chip)} .nav.on{background:var(--accent);color:var(--accent-ink)} .nav.on .pill{background:rgba(255,255,255,.25);color:inherit}
+.nav .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side h4{margin:16px 10px 4px;font-size:.78rem;color:var(--muted);font-weight:700}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--err);flex:none}
+.tags{display:flex;gap:4px;flex:none}
+.tg{font-size:.68rem;font-weight:800;padding:1px 6px;border-radius:6px;background:var(--chip);color:var(--muted)}
+.tg.s{background:var(--accent);color:var(--accent-ink)} .tg.w{background:var(--err-bg);color:var(--err)} .tg.e{background:light-dark(#dcfce7,#183a24);color:var(--good)}
+.nav.on .tg{background:rgba(255,255,255,.25);color:inherit}
+.savest{margin-top:auto;padding:14px 10px 0;font-size:.8rem;color:var(--muted)}
+@media (max-width:860px){.wrap{grid-template-columns:1fr;height:auto}.side{border-right:0;border-bottom:1px solid var(--line);max-height:46vh}.main{overflow:visible}}
+</style>
+<header class="top">
+  <div class="brand"><b>Scenario Builder</b><span id="storyName">Branching scenarios for online learners</span></div>
+  <div class="acts">
+    <button class="btn" data-act="openNew">Open or start new</button>
+    <button class="btn" data-act="go" data-k="check" id="checkBtn">Check <span class="pill" id="checkPill">…</span></button>
+    <button class="btn" data-act="export">Download game</button>
+    <button class="btn primary" data-act="testStart">Test play</button>
+  </div>
+</header>
+
+<style>
+.ed{max-width:860px;margin:0 auto}
+.eyebrow{font-size:.78rem;font-weight:700;color:var(--accent)}
+.ed-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.ed-head h1{margin:2px 0 0;font-size:clamp(1.5rem,3vw,2rem);line-height:1.1;letter-spacing:-.02em}
+.title-in{font-size:clamp(1.4rem,3vw,1.9rem);font-weight:800;letter-spacing:-.02em;border:1px dashed transparent;background:transparent;padding:2px 6px;margin-left:-7px;border-radius:8px;width:min(560px,100%)}
+.title-in:hover{border-color:var(--line)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:14px}
+.card h3{margin:0 0 10px;font-size:1rem}
+.card .lead{margin:-6px 0 12px;color:var(--muted);font-size:.88rem}
+label{display:block;font-weight:600;font-size:.88rem;margin:10px 0 0}
+label small{font-weight:500;color:var(--muted);margin-left:4px}
+input[type=text],input:not([type]),input[type=number],input[type=time],select,textarea{display:block;width:100%;margin-top:5px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+input[type=number]{width:120px}
+textarea{resize:vertical;line-height:1.5}
+.chk{display:flex;align-items:center;gap:9px;font-weight:600;margin-top:10px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--accent);margin:0;flex:none}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px}
+@media (max-width:600px){.grid2{grid-template-columns:1fr}}
+.hint{font-size:.82rem;color:var(--muted);margin:6px 0 0}
+.issues{border-radius:12px;padding:10px 14px;margin-bottom:14px;background:var(--err-bg);color:var(--err);font-weight:600;font-size:.9rem}
+.issues div+div{margin-top:4px}
+.issues.w{background:var(--warn-bg);color:var(--warn)}
+.cc{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px;background:var(--bg)}
+.cc-top{display:flex;gap:8px;align-items:center}
+.cc-top .num{flex:none;width:28px;height:28px;border-radius:8px;background:var(--chip);display:grid;place-items:center;font-weight:800;font-size:.82rem;color:var(--muted)}
+.cc-top input{margin:0;font-weight:600}
+.cc details{margin-top:10px}
+summary{cursor:pointer;font-weight:600;font-size:.88rem;color:var(--accent);padding:4px 0}
+.sub{border-left:3px solid var(--line);padding-left:12px;margin-top:6px}
+.thumb{margin-top:10px;max-width:280px;border-radius:10px;border:1px solid var(--line);display:block}
+.chips{display:flex;flex-wrap:wrap;gap:6px 14px}
+.chips .chk{margin-top:6px}
+.links{display:flex;flex-wrap:wrap;gap:6px}
+.empty{color:var(--muted);font-size:.9rem}
+.help ol{padding-left:1.2em;margin:0} .help li{margin:0 0 12px;max-width:68ch}
+.help li b{display:block}
+.issue-row{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.issue-row:first-child{border-top:0}
+.sev{font-size:.72rem;font-weight:800;padding:2px 8px;border-radius:999px;margin-right:8px;white-space:nowrap}
+.sev.err{background:var(--err-bg);color:var(--err)} .sev.warn{background:var(--warn-bg);color:var(--warn)}
+.big-ok{font-size:1.3rem;font-weight:800;color:var(--good);margin:0}
+.sample{font-size:.8rem;color:var(--muted);margin:0 0 12px}
+</style>
+<div class="wrap">
+  <aside class="side" id="side" aria-label="Builder sections"></aside>
+  <main class="main" id="main"></main>
+</div>
+
+<style>
+.layer{position:fixed;inset:0;z-index:40;overflow:auto;background:#f3efe7}
+.layer[hidden],.dlg-back[hidden]{display:none}
+.dlg-back{position:fixed;inset:0;z-index:60;background:rgba(20,20,30,.45);display:grid;place-items:center;padding:16px}
+.dlg{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;max-width:560px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.2)}
+.dlg h2{margin:0 0 8px;font-size:1.3rem}
+.dlg p,.dlg li{color:var(--muted);line-height:1.5}
+.dlg .row{margin-top:14px}
+.dlg ol{padding-left:1.2em}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:80;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:.9rem;max-width:min(520px,92vw);display:none}
+.toast.on{display:block}
+</style>
+<div class="layer" id="layer" hidden></div>
+<div class="dlg-back" id="dlgBack" hidden><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="openFile" accept=".json,application/json" hidden>
+
+<style id="playerCSS">
+.sp{--bg:#f3efe7;--ink:#1f2430;--muted:#5d6472;--panel:#fffdf9;--line:#e2dacb;--accent:#0f766e;--accent-ink:#fff;--warn:#b42318;--warn-bg:#fdecea;--good:#15803d;--chip:#efe8da;--radius:16px;--font:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  min-height:100vh;background:var(--bg);color:var(--ink);font-family:var(--font);position:relative}
+.sp *{box-sizing:border-box;min-width:0}
+.sp button{font:inherit;color:inherit}
+.sp-app{max-width:1200px;margin:0 auto;padding:18px 18px 28px}
+.sp-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.sp-case{font-size:.72rem;font-weight:700;letter-spacing:.14em;color:var(--accent);text-transform:uppercase}
+.sp-top h1{margin:2px 0 0;font-size:1.35rem;font-weight:800;letter-spacing:-.01em}
+.sp-tools{display:flex;gap:8px;flex-wrap:wrap}
+.sp-tool{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);padding:8px 14px;border-radius:999px;cursor:pointer;font-weight:600;font-size:.9rem}
+.sp-tool:hover{border-color:var(--accent)}
+.sp-tool:focus-visible,.sp-choice:focus-visible,.sp-start:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.sp-close{background:var(--ink);color:var(--bg)!important;border-color:var(--ink)}
+.sp-badge{background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:1px 8px;font-size:.78rem}
+.sp-badge.pulse{animation:sppulse 1s ease 2}
+@keyframes sppulse{50%{transform:scale(1.25)}}
+.sp-knob{width:30px;height:18px;border-radius:999px;background:#cfc6b6;position:relative;transition:.2s}
+.sp-knob::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:.2s}
+.sp-tool[aria-checked="true"] .sp-knob{background:var(--accent)}
+.sp-tool[aria-checked="true"] .sp-knob::after{left:14px}
+.sp-board{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:14px;align-items:stretch}
+.sp-col{display:flex;flex-direction:column;gap:14px}
+.sp-panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+.sp-loc{padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sp-place{font-weight:800;font-size:1.05rem;text-transform:uppercase;letter-spacing:.04em}
+.sp-time{color:var(--muted);font-weight:600}
+.sp-deadline{font-size:.8rem;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--chip);color:var(--muted)}
+.sp-deadline:empty{display:none}
+.sp-deadline.late{background:var(--warn-bg);color:var(--warn)}
+.sp-media{padding:10px}
+.sp-frame{aspect-ratio:16/10;border-radius:10px;background:#1d1f24;overflow:hidden;display:grid}
+.sp-frame img,.sp-frame video,.sp-frame iframe{width:100%;height:100%;object-fit:contain;border:0;display:block}
+.sp-ph{display:grid;place-items:center;align-content:center;gap:6px;text-align:center;padding:20px;color:#fff;background:radial-gradient(circle at 30% 20%,#2c6d66,#14302d 70%)}
+.sp-ph span{font-size:clamp(1.3rem,3vw,2rem);font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.sp-ph small{opacity:.75;font-size:.85rem;max-width:36ch}
+.sp-story{padding:20px 22px;flex:1;min-height:260px;max-height:520px;overflow:auto;position:relative}
+.sp-story p{margin:0 0 .85em;line-height:1.6;font-size:1.02rem}
+.sp-banner{display:none;margin:-4px 0 12px;padding:8px 12px;border-radius:10px;background:var(--warn-bg);color:var(--warn);font-weight:700;font-size:.85rem}
+.sp-banner.on{display:block}
+.sp-toast{position:sticky;bottom:0;margin-top:8px;display:none;padding:10px 12px;border-radius:12px;background:#e6f4f1;color:#0b5d55;font-weight:600;font-size:.88rem;border:1px solid #bfe3dc}
+.sp-toast.on{display:block;animation:sprise .35s ease}
+@keyframes sprise{from{transform:translateY(8px);opacity:0}}
+.sp-caret{display:inline-block;width:.5em;height:1em;background:currentColor;vertical-align:-2px;animation:spblink 1s steps(1) infinite;margin-left:2px}
+@keyframes spblink{50%{opacity:0}}
+.sp-actions{padding:10px;display:flex;flex-direction:column;gap:6px}
+.sp-choice{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 12px;border-radius:12px;border:1px solid transparent;background:transparent;cursor:pointer;font-weight:600;font-size:.97rem;line-height:1.3}
+.sp-choice:hover:not(:disabled){background:#f1ece2;border-color:var(--line)}
+.sp-choice .n{flex:none;width:26px;height:26px;border-radius:8px;background:var(--chip);display:grid;place-items:center;font-size:.8rem;font-weight:800;color:var(--muted)}
+.sp-choice .l{flex:1}
+.sp-choice .l small{display:block;font-weight:500;color:var(--muted);font-size:.8rem;margin-top:2px}
+.sp-choice .c{flex:none;font-size:.75rem;font-weight:700;color:var(--muted);background:var(--chip);border-radius:999px;padding:3px 9px;white-space:nowrap}
+.sp-choice:disabled{cursor:not-allowed;opacity:.55}
+.sp-foot{margin-top:14px;font-size:.8rem;color:var(--muted);text-align:center}
+.sp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sp-gate{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:rgba(243,239,231,.85);backdrop-filter:blur(6px);padding:20px}
+.sp-gate[hidden],.sp-drawer[hidden]{display:none}
+.sp-gcard{max-width:480px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:28px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.12)}
+.sp-gcard h2{margin:6px 0 10px;font-size:1.5rem}
+.sp-gcard p{color:var(--muted);line-height:1.5;margin:0 0 18px;white-space:pre-line}
+.sp-start{border:0;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:1.05rem;padding:12px 26px;border-radius:999px;cursor:pointer}
+.sp-deb h2{margin:0 0 4px;font-size:1.25rem}
+.sp-stats{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.sp-stat{background:var(--chip);border-radius:12px;padding:8px 12px;font-size:.85rem;font-weight:600}
+.sp-stat b{display:block;font-size:1.1rem}
+.sp-lesson{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.sp-st{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:.9rem}
+.sp-st.ok{background:#dcfce7;color:var(--good)} .sp-st.fix{background:#fef3c7;color:#92400e} .sp-st.miss{background:#eee;color:#777} .sp-st.bad{background:var(--warn-bg);color:var(--warn)}
+.sp-lesson h3{margin:0;font-size:.95rem}
+.sp-lesson .t{font-size:.75rem;font-weight:700;color:var(--muted)}
+.sp-lesson p{margin:3px 0 0!important;font-size:.9rem!important;line-height:1.5!important;color:var(--muted)}
+.sp-drawer{position:fixed;inset:0;background:rgba(20,20,30,.45);display:flex;justify-content:flex-end;z-index:30}
+.sp-sheet{width:min(440px,100%);height:100%;overflow:auto;background:var(--panel);padding:22px;border-left:1px solid var(--line)}
+.sp-sheet h2{margin:0;font-size:1.2rem}
+.sp-sheet h3{font-size:.78rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:22px 0 8px}
+.sp-ev{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.sp-ev b{display:block;margin-bottom:3px}
+.sp-ev p{margin:0;font-size:.88rem;color:var(--muted);line-height:1.45}
+.sp-ev.locked{border-style:dashed;color:#999}
+.sp-wt{font-size:.88rem;padding:6px 0;border-bottom:1px solid var(--line)}
+.sp-log{font-size:.85rem;color:var(--muted);padding:4px 0}
+.sp-log b{color:var(--ink);font-weight:600;margin-right:6px}
+.sp-log.w b{color:var(--warn)}
+@media (max-width:860px){.sp-board{grid-template-columns:1fr}.sp-story{min-height:0;max-height:none}}
+.sp.sp-retro{--bg:#000;--ink:#fff;--muted:#aaa;--panel:#000;--line:#fff;--accent:#55ffff;--accent-ink:#000;--chip:#000;--warn:#ff55ff;--warn-bg:#000;--good:#55ff55;--font:"VT323","Courier New",monospace;--radius:14px}
+.sp-retro .sp-panel{border:3px solid #fff}
+.sp-retro .sp-top h1{font-size:2rem;font-weight:400}
+.sp-retro .sp-case{font-size:1.1rem;color:#55ffff}
+.sp-retro .sp-tool{border:2px solid #fff;border-radius:6px;font-size:1.25rem;font-weight:400;padding:2px 12px}
+.sp-retro .sp-tool:hover{background:#55ffff;color:#000}
+.sp-retro .sp-loc{flex-direction:column;text-align:center;gap:0;padding:6px}
+.sp-retro .sp-place{font-size:1.9rem;font-weight:400}
+.sp-retro .sp-time{color:#fff;font-size:1.6rem;font-weight:400}
+.sp-retro .sp-deadline{font-size:1.15rem;font-weight:400;color:#55ffff;padding:0}
+.sp-retro .sp-frame img{image-rendering:pixelated;filter:contrast(1.25) saturate(1.5)}
+.sp-retro .sp-ph{background:#0000aa}
+.sp-retro .sp-ph span{font-weight:400;font-size:2.4rem}
+.sp-retro .sp-story p{font-size:1.5rem;line-height:1.15}
+.sp-retro .sp-banner{border:2px solid #ff55ff;border-radius:0;font-size:1.4rem;font-weight:400}
+.sp-retro .sp-toast{background:#000;color:#55ff55;border:2px solid #55ff55;border-radius:0;font-size:1.35rem;font-weight:400}
+.sp-retro .sp-choice{justify-content:center;text-align:center;font-size:1.6rem;font-weight:400;padding:2px 8px;border-radius:0;line-height:1.1;flex-wrap:wrap}
+.sp-retro .sp-choice:hover:not(:disabled),.sp-retro .sp-choice:focus-visible{background:#55ffff;color:#000;outline:none}
+.sp-retro .sp-choice .n,.sp-retro .sp-choice .l small{display:none}
+.sp-retro .sp-choice .l{flex:0 1 auto}
+.sp-retro .sp-choice .c{background:none;color:#aaa;font-size:1.2rem;font-weight:400}
+.sp-retro .sp-gate{background:rgba(0,0,0,.85);backdrop-filter:none}
+.sp-retro .sp-gcard{border:3px solid #fff;border-radius:10px}
+.sp-retro .sp-gcard h2{font-weight:400;font-size:2.2rem}
+.sp-retro .sp-gcard p{font-size:1.4rem;line-height:1.15;color:#ccc}
+.sp-retro .sp-start{border-radius:0;font-weight:400;font-size:1.6rem;padding:4px 22px}
+.sp-retro .sp-stat{border:2px solid #fff;border-radius:0;font-size:1.2rem;font-weight:400}
+.sp-retro .sp-lesson h3{font-weight:400;font-size:1.5rem}
+.sp-retro .sp-lesson p{font-size:1.3rem!important;line-height:1.1!important}
+.sp-retro .sp-st{border-radius:0!important;background:#000!important;border:2px solid currentColor}
+.sp-retro .sp-sheet{border-left:3px solid #fff}
+.sp-retro .sp-ev{border:2px solid #fff;border-radius:0}
+.sp-retro .sp-foot{font-size:1.15rem}
+</style>
+
+<script>
+/* =====================================================================
+   PLAYER. Self-contained: the downloaded game file carries a copy of
+   this exact function, so it must not use anything outside itself.
+   ===================================================================== */
+function mountPlayer(root, SC, opts){
+  opts = opts || {};
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const byId = {}; (SC.scenes || []).forEach(s => byId[s.id] = s);
+  const evById = {}; (SC.evidence || []).forEach(e => evById[e.id] = e);
+  const EVT = (SC.evidence || []).length;
+  const meta = SC.meta || {}, clock = meta.clock || {}, useClock = !!clock.on;
+  const toMin = t => { const p = String(t || "0:0").split(":"); return (+p[0] || 0) * 60 + (+p[1] || 0); };
+  const START = toMin(clock.start || "08:00"), DEAD = toMin(clock.deadline || "17:00");
+  const reduce = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  let S = null, timer = null, full = "", shown = 0, sound = true, retro = false, AC = null;
+
+  root.innerHTML = `<div class="sp">
+    <div class="sp-app">
+      <header class="sp-top">
+        <div><div class="sp-case">${esc(meta.caseLabel)}</div><h1>${esc(meta.title || "Untitled scenario")}</h1></div>
+        <div class="sp-tools">
+          ${EVT ? `<button class="sp-tool" data-a="case" aria-haspopup="dialog">Case file <span class="sp-badge">0/${EVT}</span></button>` : ""}
+          <button class="sp-tool" data-a="retro" role="switch" aria-checked="false"><span class="sp-knob" aria-hidden="true"></span>Retro mode</button>
+          <button class="sp-tool" data-a="sound" role="switch" aria-checked="true"><span class="sp-knob" aria-hidden="true"></span>Sound</button>
+          <button class="sp-tool" data-a="restart">Restart</button>
+          ${opts.onClose ? `<button class="sp-tool sp-close" data-a="close">Close test</button>` : ""}
+        </div>
+      </header>
+      <main class="sp-board">
+        <section class="sp-col">
+          <div class="sp-panel sp-loc"><div><div class="sp-place"></div><div class="sp-time"></div></div><div class="sp-deadline"></div></div>
+          <div class="sp-panel sp-media"><div class="sp-frame"></div></div>
+        </section>
+        <section class="sp-col">
+          <div class="sp-panel sp-story"><div class="sp-banner"></div><div class="sp-text" aria-hidden="true"></div><div class="sp-sr" aria-live="polite"></div><div class="sp-toast" role="status"></div></div>
+          <nav class="sp-panel sp-actions" aria-label="Choices"></nav>
+        </section>
+      </main>
+      <div class="sp-foot">Keys: 1 to 9 to choose, Space to finish the text</div>
+    </div>
+    <div class="sp-gate" ${opts.startScene ? "hidden" : ""}>
+      <div class="sp-gcard" role="dialog" aria-modal="true">
+        <div class="sp-case">${esc(meta.caseLabel)}</div>
+        <h2>${esc(meta.title || "Untitled scenario")}</h2>
+        <p>${esc(meta.blurb || "Every choice matters. Wrong turns won't end the game, but you'll have to fix them.")}</p>
+        <button class="sp-start" data-a="start">Start</button>
+      </div>
+    </div>
+    <div class="sp-drawer" hidden><div class="sp-sheet" role="dialog" aria-modal="true" aria-label="Case file">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>Case file</h2><button class="sp-tool" data-a="closecase">Close</button></div>
+      <div class="sp-cf"></div></div></div>
+  </div>`;
+  const q = s => root.querySelector(s);
+  const spEl = q(".sp");
+
+  function tone(f, d, at, vol){
+    if (!sound) return;
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      const t = AC.currentTime + (at || 0), o = AC.createOscillator(), g = AC.createGain();
+      o.type = retro ? "square" : "triangle"; o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime((vol || 0.09) * (retro ? 0.45 : 1), t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + 0.05);
+    } catch (e) {}
+  }
+  const SFX = {
+    click(){ tone(640, .06); },
+    evidence(){ [523,659,784,1047].forEach((f,i) => tone(f, .16, .3 + i*.08)); },
+    wrong(){ [392,311,262].forEach((f,i) => tone(f, .3, .3 + i*.22, .11)); },
+    fix(){ [659,831,988,1319].forEach((f,i) => tone(f, .14, .3 + i*.06)); }
+  };
+
+  function fmt(min){
+    const m = ((min % 1440) + 1440) % 1440, h = Math.floor(m / 60), mm = m % 60, h12 = ((h + 11) % 12) + 1;
+    const extra = min >= 1440 ? ` (day ${Math.floor(min / 1440) + 1})` : "";
+    return `${clock.day ? clock.day + extra + ", " : ""}${h12}${mm ? ":" + String(mm).padStart(2, "0") : ""} ${h < 12 ? "a.m." : "p.m."}`;
+  }
+  function dur(min){ min = Math.max(0, Math.round(min)); const h = Math.floor(min / 60), m = min % 60; return !h ? `${m} min` : (m ? `${h} hr ${m} min` : `${h} hr`); }
+  function ytId(u){ const m = String(u).match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/); return m ? m[1] : null; }
+
+  function visible(c){
+    if (c.once && c.to && S.visits[c.to]) return false;
+    const k = c.cond, r = c.condRef;
+    if (!k || !r) return true;
+    if (k === "has") return S.ev.includes(r);
+    if (k === "lacks") return !S.ev.includes(r);
+    if (k === "visited") return !!S.visits[r];
+    if (k === "notVisited") return !S.visits[r];
+    return true;
+  }
+  const locked = c => (+c.need || 0) > 0 && S.ev.length < +c.need;
+  const target = c => ((+c.gateMin || 0) > 0 && S.ev.length < +c.gateMin) ? c.elseTo : c.to;
+
+  function reset(startId){
+    S = { scene: null, prev: null, time: START, ev: [], wrong: {}, log: [], visits: {}, ending: null, debrief: false };
+    const first = byId[startId] ? startId : (byId[SC.start] ? SC.start : (SC.scenes[0] && SC.scenes[0].id));
+    if (first) go(first, null);
+  }
+
+  function go(id, ch){
+    const sc = byId[id]; if (!sc) return;
+    const notes = [], sfx = [];
+    if (ch){
+      S.time += +ch.cost || 0;
+      (ch.fixes || []).forEach(w => { if (S.wrong[w] && !S.wrong[w].fixed){ S.wrong[w].fixed = true; notes.push("Fixed: " + S.wrong[w].label + "."); sfx.push("fix"); } });
+      S.log.push({ time: S.time, label: ch.label, wrong: !!sc.wrong });
+    }
+    S.scene = id; S.debrief = false;
+    S.visits[id] = (S.visits[id] || 0) + 1;
+    const fresh = [];
+    (sc.gives || []).forEach(e => { if (evById[e] && !S.ev.includes(e)){ S.ev.push(e); fresh.push(evById[e].title); } });
+    if (fresh.length){ notes.push("New evidence: " + fresh.join(", ") + "." + (EVT ? " Added to your case file." : "")); sfx.push("evidence"); }
+    if (sc.wrong && !S.wrong[id]){ S.wrong[id] = { label: sc.wrong, fixed: false }; sfx.push("wrong"); }
+    if (sc.ending) S.ending = sc;
+    render(sc, notes, fresh.length > 0);
+    sfx.forEach(n => SFX[n]());
+  }
+
+  function header(sc){
+    q(".sp-place").textContent = sc.place || "";
+    q(".sp-time").textContent = useClock ? fmt(S.time) : "";
+    const dl = q(".sp-deadline");
+    if (useClock && clock.deadline){
+      const left = DEAD - S.time, lbl = clock.label || "deadline";
+      dl.textContent = left >= 0 ? `${dur(left)} until the ${lbl}` : `Past the ${lbl}`;
+      dl.className = "sp-deadline" + (left < 0 ? " late" : "");
+    } else dl.textContent = "";
+    const b = q(".sp-badge"); if (b) b.textContent = `${S.ev.length}/${EVT}`;
+  }
+
+  function media(sc){
+    const f = q(".sp-frame"), m = sc.media || {}, kind = m.kind || "none", src = String(m.src || "").trim();
+    const key = kind + "|" + src + "|" + (sc.place || "");
+    if (f.dataset.key === key) return;
+    f.dataset.key = key;
+    f.querySelectorAll("video").forEach(v => { try { v.pause(); } catch (e) {} });
+    const ph = note => `<div class="sp-ph"><span>${esc(sc.place || meta.title || "")}</span>${note ? `<small>${esc(note)}</small>` : ""}</div>`;
+    f.innerHTML = "";
+    if (kind === "image" && src){
+      const img = document.createElement("img");
+      img.alt = m.alt || ""; img.src = src;
+      img.onerror = () => { f.innerHTML = ph("This picture can't load here. Check the link, or test it in the downloaded game."); };
+      f.appendChild(img);
+    } else if (kind === "video" && src){
+      const yt = ytId(src);
+      if (yt){
+        const fr = document.createElement("iframe");
+        fr.src = "https://www.youtube-nocookie.com/embed/" + yt + "?rel=0&playsinline=1";
+        fr.title = m.alt || "Video"; fr.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; fr.allowFullscreen = true;
+        f.appendChild(fr);
+      } else {
+        const v = document.createElement("video");
+        v.controls = true; v.playsInline = true; v.preload = "metadata"; v.src = src;
+        v.setAttribute("aria-label", m.alt || "Video");
+        v.onerror = () => { f.innerHTML = ph("This video can't load here. Check the link, or test it in the downloaded game."); };
+        f.appendChild(v);
+        try { const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+      }
+    } else f.innerHTML = ph();
+  }
+
+  function fill(t){
+    return String(t || "").replace(/\{evidence\}/g, S.ev.length).replace(/\{total\}/g, EVT).replace(/\{time\}/g, fmt(S.time));
+  }
+  const paras = (s, n) => s.slice(0, n).split(/\n\s*\n/).map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+  function type(s){
+    clearInterval(timer); full = s; shown = 0;
+    q(".sp-sr").textContent = s.replace(/\n+/g, " ");
+    const el = q(".sp-text");
+    if (reduce){ el.innerHTML = paras(s, s.length); shown = s.length; return; }
+    const step = () => {
+      shown = Math.min(s.length, shown + 3);
+      el.innerHTML = paras(s, shown).replace(/<\/p>$/, '<span class="sp-caret"></span></p>');
+      if (shown >= s.length){ clearInterval(timer); el.innerHTML = paras(s, s.length); }
+    };
+    step(); timer = setInterval(step, 16);
+  }
+  function finishType(){ if (shown < full.length){ clearInterval(timer); shown = full.length; q(".sp-text").innerHTML = paras(full, full.length); return true; } return false; }
+
+  function render(sc, notes, pulse){
+    header(sc); media(sc);
+    const b = q(".sp-banner");
+    b.textContent = sc.wrong ? "Wrong turn: " + sc.wrong : ""; b.className = "sp-banner" + (sc.wrong ? " on" : "");
+    const txt = (S.visits[sc.id] > 1 && String(sc.textReturn || "").trim()) ? sc.textReturn : sc.text;
+    type(fill(txt));
+    const t = q(".sp-toast"); t.textContent = notes.join(" "); t.className = "sp-toast" + (notes.length ? " on" : "");
+    const bd = q(".sp-badge"); if (pulse && bd){ bd.classList.remove("pulse"); void bd.offsetWidth; bd.classList.add("pulse"); }
+    choices();
+    q(".sp-story").scrollTop = 0;
+  }
+
+  function choices(){
+    const sc = byId[S.scene], box = q(".sp-actions");
+    box.innerHTML = "";
+    let list;
+    if (S.debrief) list = [{ label: "Play again", _again: true }];
+    else if (sc.ending) list = [{ label: "See how you did", sub: "Open the debrief", _deb: true }];
+    else {
+      list = (sc.choices || []).filter(c => c.label && visible(c));
+      if (!list.length && S.prev) list = [{ label: "Go back", _back: true }];
+    }
+    list.forEach((c, i) => {
+      const lk = !c._again && !c._deb && !c._back && locked(c);
+      const btn = document.createElement("button");
+      btn.className = "sp-choice"; btn.dataset.k = i + 1;
+      const sub = lk ? (c.lockedHint || `Find at least ${c.need} pieces of evidence first`) : c.sub;
+      const cost = useClock && +c.cost ? dur(+c.cost) : "";
+      btn.innerHTML = `<span class="n">${i + 1}</span><span class="l">${esc(c.label)}${sub ? `<small>${esc(sub)}</small>` : ""}</span>${cost ? `<span class="c">${cost}</span>` : ""}`;
+      if (lk){ btn.disabled = true; btn.setAttribute("aria-description", sub); }
+      btn.onclick = () => choose(c);
+      box.appendChild(btn);
+    });
+  }
+
+  function choose(c){
+    SFX.click();
+    if (c._again){ reset(); return; }
+    if (c._deb){ S.debrief = true; debrief(); choices(); return; }
+    if (c._back){ const p = S.prev; S.prev = null; go(p, null); return; }
+    if (locked(c)) return;
+    const to = target(c);
+    if (to && byId[to]){ S.prev = S.scene; go(to, c); }
+  }
+
+  function lstat(L){
+    if (L.wrong && S.wrong[L.wrong]) return S.wrong[L.wrong].fixed ? ["fix","↻","Wrong turn, then fixed"] : ["bad","!","Wrong turn, not fixed"];
+    if (L.ev) return S.ev.includes(L.ev) ? ["ok","✓","You did this"] : ["miss","○","Missed"];
+    if (L.wrong) return ["ok","✓","Avoided the trap"];
+    return ["ok","✓","Key idea"];
+  }
+  function debrief(){
+    clearInterval(timer); full = ""; shown = 0;
+    const end = S.ending || {}, wr = Object.values(S.wrong), fixed = wr.filter(w => w.fixed).length;
+    const outcome = end.outcome || ("You reached the ending: " + (end.name || "the end") + ".");
+    let timeLine = "";
+    if (useClock){
+      timeLine = clock.deadline ? (S.time > DEAD ? `Finished at ${fmt(S.time)}, ${dur(S.time - DEAD)} past the ${clock.label || "deadline"}.` : `Finished at ${fmt(S.time)}, ${dur(DEAD - S.time)} to spare.`) : `Finished at ${fmt(S.time)}.`;
+    }
+    let h = `<div class="sp-deb"><h2>Debrief</h2><p>${esc(outcome)} ${esc(timeLine)}</p><div class="sp-stats">
+      ${EVT ? `<div class="sp-stat"><b>${S.ev.length}/${EVT}</b>evidence found</div>` : ""}
+      <div class="sp-stat"><b>${wr.length}</b>wrong turns</div>
+      <div class="sp-stat"><b>${fixed}/${wr.length}</b>fixed</div>
+      ${useClock ? `<div class="sp-stat"><b>${dur(S.time - START)}</b>time spent</div>` : ""}</div>`;
+    (SC.lessons || []).forEach(L => {
+      const [cls, icon, tag] = lstat(L);
+      h += `<div class="sp-lesson"><div class="sp-st ${cls}" aria-hidden="true">${icon}</div><div><h3>${esc(L.title)}</h3><div class="t">${tag}</div><p>${esc(L.text)}</p></div></div>`;
+    });
+    h += `<p style="margin-top:12px;color:var(--muted);font-size:.9rem">Play again and try a different path.</p></div>`;
+    q(".sp-text").innerHTML = h;
+    q(".sp-banner").className = "sp-banner";
+    q(".sp-toast").className = "sp-toast";
+    q(".sp-sr").textContent = `Debrief. ${outcome} ${timeLine} ${wr.length} wrong turns, ${fixed} fixed.`;
+  }
+
+  function caseFile(){
+    let h = useClock ? `<p style="color:var(--muted);margin:4px 0 0">${esc(fmt(S.time))}</p>` : "";
+    h += `<h3>Evidence (${S.ev.length}/${EVT})</h3>`;
+    (SC.evidence || []).forEach(e => {
+      h += S.ev.includes(e.id) ? `<div class="sp-ev"><b>${esc(e.title)}</b><p>${esc(e.detail)}</p></div>` : `<div class="sp-ev locked"><b>Not found yet</b></div>`;
+    });
+    const wr = Object.values(S.wrong);
+    h += `<h3>Wrong turns (${wr.length})</h3>` + (wr.length ? wr.map(w => `<div class="sp-wt">${w.fixed ? "↻ Fixed" : "! Not fixed yet"} · ${esc(w.label)}</div>`).join("") : `<div class="sp-wt" style="color:var(--muted)">None so far.</div>`);
+    h += `<h3>Your path</h3>` + (S.log.length ? S.log.map(l => `<div class="sp-log${l.wrong ? " w" : ""}">${useClock ? `<b>${esc(fmt(l.time).split(", ").pop())}</b>` : ""}${esc(l.label)}</div>`).join("") : `<div class="sp-log">Just getting started.</div>`);
+    q(".sp-cf").innerHTML = h;
+    q(".sp-drawer").hidden = false; q('[data-a="closecase"]').focus();
+  }
+
+  function onClick(e){
+    const a = e.target.closest("[data-a]"); if (!a) return;
+    const k = a.dataset.a;
+    if (k === "start"){ q(".sp-gate").hidden = true; tone(523, .08); reset(); }
+    else if (k === "case") caseFile();
+    else if (k === "closecase"){ q(".sp-drawer").hidden = true; }
+    else if (k === "restart"){ reset(opts.startScene); }
+    else if (k === "close"){ opts.onClose && opts.onClose(); }
+    else if (k === "retro"){ retro = !retro; spEl.classList.toggle("sp-retro", retro); a.setAttribute("aria-checked", retro); }
+    else if (k === "sound"){ sound = !sound; a.setAttribute("aria-checked", sound); }
+  }
+  function onKey(e){
+    if (!root.isConnected || !S) return;
+    if (e.target.closest && e.target.closest("input,textarea,select")) return;
+    if (e.key === "Escape"){
+      if (!q(".sp-drawer").hidden){ q(".sp-drawer").hidden = true; return; }
+      if (opts.onClose){ opts.onClose(); return; }
+    }
+    if (e.key === " " && finishType()){ e.preventDefault(); return; }
+    if (/^[1-9]$/.test(e.key) && q(".sp-drawer").hidden && q(".sp-gate").hidden){
+      const b = q(`.sp-choice[data-k="${e.key}"]`); if (b && !b.disabled){ e.preventDefault(); b.click(); }
+    }
+  }
+  root.addEventListener("click", onClick);
+  q(".sp-story").addEventListener("click", finishType);
+  q(".sp-drawer").addEventListener("click", e => { if (e.target === q(".sp-drawer")) q(".sp-drawer").hidden = true; });
+  document.addEventListener("keydown", onKey);
+
+  if (opts.startScene) reset(opts.startScene);
+  else { S = { scene: null, ev: [], wrong: {}, log: [], visits: {}, time: START }; q(".sp-start").focus(); }
+
+  return { destroy(){ clearInterval(timer); document.removeEventListener("keydown", onKey); root.querySelectorAll("video").forEach(v => { try { v.pause(); } catch (e) {} }); root.innerHTML = ""; } };
+}
+</script>
+
+<script>
+{
+/* =====================================================================
+   BUILDER
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const KEY = "scenarioBuilder.project.v1";
+const uid = p => p + Math.random().toString(36).slice(2, 8);
+
+function blankChoice(o){ return Object.assign({ id: uid("c"), label: "", sub: "", to: "", cost: 0, need: 0, lockedHint: "", cond: "", condRef: "", once: false, gateMin: 0, elseTo: "", fixes: [] }, o || {}); }
+function blankScene(o){ return Object.assign({ id: uid("s"), name: "", place: "", media: { kind: "none", src: "", alt: "" }, text: "", textReturn: "", gives: [], wrong: "", ending: false, outcome: "", choices: [] }, o || {}); }
+function normalize(p){
+  p = p && typeof p === "object" ? p : {};
+  p.meta = Object.assign({ title: "Untitled scenario", caseLabel: "", blurb: "" }, p.meta || {});
+  p.meta.clock = Object.assign({ on: false, day: "", start: "08:00", deadline: "17:00", label: "deadline" }, p.meta.clock || {});
+  p.evidence = (Array.isArray(p.evidence) ? p.evidence : []).map(e => Object.assign({ id: uid("e"), title: "", detail: "" }, e));
+  p.lessons = (Array.isArray(p.lessons) ? p.lessons : []).map(l => Object.assign({ id: uid("l"), title: "", text: "", ev: "", wrong: "" }, l));
+  p.scenes = (Array.isArray(p.scenes) ? p.scenes : []).map(s => {
+    s = blankScene(s);
+    s.media = Object.assign({ kind: "none", src: "", alt: "" }, s.media || {});
+    s.gives = Array.isArray(s.gives) ? s.gives : [];
+    s.choices = (Array.isArray(s.choices) ? s.choices : []).map(c => { c = blankChoice(c); c.fixes = Array.isArray(c.fixes) ? c.fixes : []; return c; });
+    return s;
+  });
+  if (!p.scenes.length) p.scenes.push(blankScene({ name: "Opening scene" }));
+  if (!p.scenes.some(s => s.id === p.start)) p.start = p.scenes[0].id;
+  return p;
+}
+
+/* ---------- starters ---------- */
+function exampleProject(){
+  const C = (label, to, cost, o) => blankChoice(Object.assign({ label, to, cost: cost || 0 }, o || {}));
+  return normalize({
+    meta: { title: "The Case of the Parking-Lot Gator", caseLabel: "Example · AI literacy",
+      blurb: "A viral photo, a ticking clock, and a newsroom that needs the truth by 5 p.m. Every choice costs time. Wrong turns won't end the game, but you'll have to fix them.",
+      clock: { on: true, day: "Monday", start: "08:00", deadline: "17:00", label: "5 p.m. broadcast" } },
+    start: "intro",
+    evidence: [
+      { id: "glitch", title: "Visual glitches", detail: "The sign reads “RIVRESIDE MIDDEL SHC00L,” one foot has six toes, and the fence melts into a car. Useful clues, but not proof." },
+      { id: "origin", title: "Earliest copy", detail: "Reverse image search traces the photo to @bayou.pixels, posted with #AIart #promptchallenge. Reposts cropped the caption out." },
+      { id: "school", title: "School confirms", detail: "The front office, reached through the school's official website, confirms the school is open and there's no alligator." }
+    ],
+    lessons: [
+      { title: "Look closely", ev: "glitch", text: "AI images often slip on text, hands and feet, and the places where objects meet. Clues, not proof." },
+      { title: "Trace it upstream", ev: "origin", text: "Reverse image search finds the earliest version. Context like #AIart often gets cropped away as an image spreads." },
+      { title: "Detectors are hints, not proof", wrong: "detector", text: "AI detectors don't show their work and often disagree. Build your case on evidence you can show." },
+      { title: "Verify through independent channels", ev: "school", text: "Find official contact details yourself. Never trust contact info from the suspicious post." },
+      { title: "Correct in public", wrong: "share", text: "If you publish something wrong, say so openly and show what's true." }
+    ],
+    scenes: [
+      { id: "intro", name: "1 · The viral photo", place: "The Bayou Signal Newsroom",
+        text: "Monday morning at The Bayou Signal. Your feed has exploded with a photo of a giant alligator in the Riverside Middle School parking lot, and posts claim school is cancelled.\n\nYou're the newsroom's junior fact-checker. Your editor, Dana, needs an answer before the 5 p.m. broadcast: real or fake, and how do we know?",
+        choices: [ C("Take the case", "desk") ] },
+      { id: "desk", name: "2 · Your desk (hub)", place: "The Bayou Signal Newsroom",
+        text: "Dana leans over your desk. “If it's real, it leads at five. If it's fake, I want to know exactly how we know. Go.”\n\nWhere do you start?",
+        textReturn: "Back at your desk. You have {evidence} of {total} pieces of evidence, and the gator photo is still spreading.\n\nWhat's your next move?",
+        choices: [
+          C("Zoom in on the photo", "lab", 60, { cond: "lacks", condRef: "glitch" }),
+          C("Run it through an AI detector", "detector", 30, { once: true }),
+          C("Reverse image search it", "search", 90, { cond: "lacks", condRef: "origin" }),
+          C("Call the school (number from its official website)", "schoolcall", 45, { cond: "lacks", condRef: "school" }),
+          C("Post it now: “BREAKING: Gator closes school!”", "share", 15, { once: true }),
+          C("Post a correction", "correction", 30, { cond: "visited", condRef: "share", once: true, need: 2, lockedHint: "Find at least 2 pieces of evidence first", fixes: ["share"] }),
+          C("Report to Dana", "editor", 15, { sub: "Make the call for the 5 p.m. broadcast" })
+        ] },
+      { id: "lab", name: "Zoom in", place: "The Bayou Signal Newsroom", gives: ["glitch"],
+        text: "You blow the photo up to 400% and the cracks start to show.\n\nThe sign reads “RIVRESIDE MIDDEL SHC00L.” The gator's front foot has six toes. And the fence melts straight into a parked car.\n\nThese are good clues, but they're not proof.",
+        choices: [ C("Back to your desk", "desk") ] },
+      { id: "detector", name: "AI detector (wrong turn)", place: "The Bayou Signal Newsroom", wrong: "Trusted an AI detector's score",
+        text: "You upload the photo to AI-OR-NOT 3000. The needle lands on 98% REAL.\n\nYou start typing “Verified real.” Then you stop. How does this tool know? It doesn't show its work, and detectors are often wrong on images that have been cropped and reposted.\n\nHow do you fix this?",
+        choices: [ C("Treat the score as a weak hint and go find real evidence", "desk", 0, { fixes: ["detector"] }) ] },
+      { id: "search", name: "Reverse image search", place: "The Bayou Signal Newsroom", gives: ["origin"],
+        text: "You sort the copies by date and scroll to the oldest: @bayou.pixels, Sunday at 11:40 p.m. The caption says “#promptchallenge #AIart.”\n\nEvery repost cropped the caption off.",
+        choices: [ C("Back to your desk", "desk") ] },
+      { id: "schoolcall", name: "Call the school", place: "The Bayou Signal Newsroom", gives: ["school"],
+        text: "You find Riverside Middle's number on its official website. Ms. Thibodeaux picks up.\n\n“Honey, we're open. No gator. I'm looking at the parking lot right now, and it's just buses.”",
+        choices: [ C("Back to your desk", "desk") ] },
+      { id: "share", name: "Post too early (wrong turn)", place: "The Bayou Signal Newsroom", wrong: "Published before verifying",
+        text: "In twenty minutes your post has 3,000 shares. Then the replies roll in: “source?” “the sign is misspelled lol” “this is AI.”\n\nYou did the damage. Now you have to fix it.",
+        choices: [ C("Find the truth, then post a correction", "desk") ] },
+      { id: "correction", name: "Post a correction", place: "The Bayou Signal Newsroom",
+        text: "You post: “CORRECTION: The gator photo we shared was AI-generated, and the school is open. Here's how we checked…”\n\nThe replies turn: “thanks for owning it.” A correction that shows its work rebuilds trust.",
+        choices: [ C("Back to your desk", "desk") ] },
+      { id: "editor", name: "Report to Dana", place: "The Bayou Signal Newsroom",
+        text: "Dana's at the assignment desk. “What are we telling viewers about the gator?”\n\nYou have {evidence} of {total} pieces of evidence.",
+        choices: [
+          C("“It's AI-generated, and here's how we know.”", "ending_debunk", 15, { gateMin: 2, elseTo: "pushback" }),
+          C("“We can't confirm it. Call it unverified.”", "ending_hedge", 15),
+          C("“Give me more time.”", "desk", 0)
+        ] },
+      { id: "pushback", name: "Dana pushes back", place: "The Bayou Signal Newsroom",
+        text: "Dana shakes her head. “That's a hunch, not a story. Bring me at least two solid pieces of evidence.”",
+        choices: [ C("Back to your desk", "desk") ] },
+      { id: "ending_debunk", name: "Ending: debunked on air", place: "The Bayou Signal Newsroom", ending: true, outcome: "You debunked the photo on air.",
+        text: "At 5 p.m. the anchor opens with your story: “That viral gator photo? It's AI-generated, and here's how we know.”\n\nRiverside Middle stays open, and viewers learn how to check the next one themselves." },
+      { id: "ending_hedge", name: "Ending: called it unverified", place: "The Bayou Signal Newsroom", ending: true, outcome: "You called the photo unverified.",
+        text: "At 5 p.m. the anchor calls the photo “unverified, and we're still checking.” Honest, but the photo keeps spreading.\n\nCaution is good. When you can show your work, say what's true." }
+    ]
+  });
+}
+function blankProject(){
+  const end = blankScene({ name: "Ending", ending: true, outcome: "You finished the scenario.", text: "Write how the story ends here." });
+  const first = blankScene({ name: "Opening scene", text: "Write the opening of your story here. Who is the learner, where are they, and what problem do they need to solve?", choices: [ blankChoice({ label: "Write your first choice", to: end.id }) ] });
+  return normalize({ meta: { title: "My new scenario", caseLabel: "Case file 01", blurb: "" }, start: first.id, scenes: [first, end] });
+}
+
+/* ---------- state + saving ---------- */
+let P, view = { k: "help" }, ISS = [], saveT = null, saveNote = "";
+try { const raw = localStorage.getItem(KEY); if (raw) P = normalize(JSON.parse(raw)); } catch (e) {}
+if (!P){ P = exampleProject(); view = { k: "help" }; }
+function save(){
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    try { localStorage.setItem(KEY, JSON.stringify(P)); saveNote = "Saved in this browser."; }
+    catch (e) { saveNote = "Too big to save in this browser. Use Download game, then Save project file, to keep your work."; }
+    const el = $("saveSt"); if (el) el.textContent = saveNote;
+  }, 350);
+}
+const sc = id => P.scenes.find(s => s.id === id);
+const nm = id => { const s = sc(id); return s ? (s.name || "Untitled scene") : "(deleted scene)"; };
+
+/* ---------- checks ---------- */
+function runChecks(){
+  const out = [], ids = new Set(P.scenes.map(s => s.id)), EVT = P.evidence.length;
+  const add = (lvl, msg, go, sid) => out.push({ lvl, msg, go, sid });
+  if (!ids.has(P.start)) add("err", "Choose a start scene in Story settings.", { k: "settings" });
+  P.scenes.forEach(s => {
+    const go = { k: "scene", id: s.id }, n = `“${s.name || "Untitled scene"}”`;
+    if (!s.ending){
+      if (!s.choices.length) add("err", `${n} has no choices, so learners get stuck. Add a choice, or mark it as an ending.`, go, s.id);
+      s.choices.forEach((c, i) => {
+        const cn = `Choice ${i + 1} in ${n}`;
+        if (!c.label.trim()) add("err", `${cn} has no button text.`, go, s.id);
+        if (!c.to) add("err", `${cn} doesn't go anywhere yet. Pick a scene under “Goes to.”`, go, s.id);
+        else if (!ids.has(c.to)) add("err", `${cn} goes to a scene that was deleted.`, go, s.id);
+        if (+c.gateMin > 0 && !c.elseTo) add("err", `${cn} has an evidence check but no “otherwise go to” scene.`, go, s.id);
+        if (+c.gateMin > EVT) add("err", `${cn} needs ${c.gateMin} pieces of evidence, but the story only has ${EVT}.`, go, s.id);
+        if (+c.need > EVT) add("err", `${cn} is locked until ${c.need} pieces of evidence, but the story only has ${EVT}. It can never open.`, go, s.id);
+        if (c.cond && !c.condRef) add("warn", `${cn} has a “Show this choice” rule with nothing picked.`, go, s.id);
+      });
+    }
+    if ((s.media.kind === "image" || s.media.kind === "video") && !s.media.src.trim()) add("warn", `${n} is set to show a ${s.media.kind}, but none is added yet.`, go, s.id);
+    if ((s.media.kind === "image" || s.media.kind === "video") && s.media.src.trim() && !s.media.alt.trim()) add("warn", `${n} has a ${s.media.kind} with no description for learners who use screen readers.`, go, s.id);
+    if (!s.text.trim()) add("warn", `${n} has no story text.`, go, s.id);
+    if (s.wrong && !P.scenes.some(x => !x.ending && x.choices.some(c => c.fixes.includes(s.id))))
+      add("warn", `${n} is a wrong turn, but no choice fixes it. Under a choice's “More options,” tick “This choice fixes ${s.name || "this wrong turn"}.”`, go, s.id);
+  });
+  const reach = new Set(), stack = ids.has(P.start) ? [P.start] : [];
+  while (stack.length){
+    const id = stack.pop(); if (reach.has(id)) continue; reach.add(id);
+    const s = sc(id); if (!s || s.ending) continue;
+    s.choices.forEach(c => { [c.to, +c.gateMin > 0 ? c.elseTo : ""].forEach(t => { if (t && ids.has(t) && !reach.has(t)) stack.push(t); }); });
+  }
+  P.scenes.forEach(s => { if (!reach.has(s.id)) add("warn", `“${s.name || "Untitled scene"}” can't be reached from the start scene. No choice leads to it.`, { k: "scene", id: s.id }, s.id); });
+  if (!P.scenes.some(s => s.ending && reach.has(s.id))) add("err", "Learners can't reach an ending yet. Mark at least one scene as an ending, and connect a choice to it.", null);
+  P.evidence.forEach(e => { if (!P.scenes.some(s => s.gives.includes(e.id))) add("warn", `Evidence “${e.title || "Untitled"}” is never handed out. Open a scene and tick it under “What happens here.”`, { k: "evidence" }); });
+  ISS = out;
+  const errs = out.filter(i => i.lvl === "err").length, pill = $("checkPill");
+  pill.textContent = out.length ? `${out.length} to fix` : "Ready";
+  pill.className = "pill " + (errs ? "err" : out.length ? "" : "ok");
+}
+
+/* ---------- sidebar ---------- */
+function renderSide(){
+  const on = (k, id) => view.k === k && (!id || view.id === id) ? " on" : "";
+  const bad = new Set(ISS.filter(i => i.sid).map(i => i.sid));
+  let h = `<button class="nav${on("help")}" data-act="go" data-k="help"><span class="nm">How to build a scenario</span></button>
+    <button class="nav${on("settings")}" data-act="go" data-k="settings"><span class="nm">Story settings</span></button>
+    <button class="nav${on("evidence")}" data-act="go" data-k="evidence"><span class="nm">Evidence</span><span class="pill">${P.evidence.length}</span></button>
+    <button class="nav${on("lessons")}" data-act="go" data-k="lessons"><span class="nm">Debrief lessons</span><span class="pill">${P.lessons.length}</span></button>
+    <h4>Scenes (${P.scenes.length})</h4>`;
+  P.scenes.forEach(s => {
+    const tags = (P.start === s.id ? `<span class="tg s">START</span>` : "") + (s.wrong ? `<span class="tg w">WRONG TURN</span>` : "") + (s.ending ? `<span class="tg e">ENDING</span>` : "");
+    h += `<button class="nav${on("scene", s.id)}" data-act="go" data-k="scene" data-id="${esc(s.id)}">${bad.has(s.id) ? `<span class="dot" title="Needs a fix"></span>` : ""}<span class="nm">${esc(s.name || "Untitled scene")}</span><span class="tags">${tags}</span></button>`;
+  });
+  h += `<button class="btn small" style="margin:8px 10px 0;align-self:flex-start" data-act="addScene">+ Add scene</button>
+    <div class="savest" id="saveSt">${esc(saveNote || "Your work saves in this browser as you type.")}</div>`;
+  $("side").innerHTML = h;
+  $("storyName").textContent = P.meta.title || "Untitled scenario";
+}
+
+/* ---------- views ---------- */
+const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
+const sceneOpts = (cur, withNew, blank) => (blank ? opt("", blank, cur) : "") + P.scenes.map(s => opt(s.id, s.name || "Untitled scene", cur)).join("") + (withNew ? opt("__new", "+ Make a new scene for this", "") : "");
+const evOpts = (cur, blank) => (blank ? opt("", blank, cur) : "") + P.evidence.map(e => opt(e.id, e.title || "Untitled evidence", cur)).join("");
+
+function vHelp(){
+  return `<div class="ed help"><div class="eyebrow">Start here</div><h1 style="margin:2px 0 14px;font-size:clamp(1.6rem,3vw,2.1rem);line-height:1.1">How to build a scenario</h1>
+  <div class="card"><p style="margin:0 0 14px;color:var(--muted)">A scenario is a set of scenes joined by choices. The learner reads a scene, picks a button, and moves to the next scene. There is no game over: a bad choice leads to a wrong-turn scene, and the learner has to fix it.</p>
+  <ol>
+   <li><b>Fill in Story settings.</b>Give the story a title and the short text learners see before they press Start. Turn on the clock if every choice should cost time.</li>
+   <li><b>Write one scene for each screen.</b>A scene has a location, a picture or video, some story text, and choice buttons.</li>
+   <li><b>Connect scenes with choices.</b>Each choice has button text and a “Goes to” scene. Pick “+ Make a new scene for this” to create the next scene and connect it in one step.</li>
+   <li><b>Use a hub scene.</b>A hub is a scene learners keep coming back to, like a desk or an office. Fill in “Text when learners come back” so it doesn't repeat itself.</li>
+   <li><b>Add wrong turns, and a way to fix each one.</b>Tick “This scene is a wrong turn” and name the mistake. Then, on a choice in that scene, open “More options” and tick that the choice fixes it. The debrief shows each wrong turn as fixed or not fixed.</li>
+   <li><b>Add evidence learners collect.</b>Create evidence under Evidence, then tick which scene hands it out. Choices can stay locked until learners have enough evidence.</li>
+   <li><b>Mark your endings and write debrief lessons.</b>Each lesson is linked to evidence (did they find it?) or to a wrong turn (did they fix it?).</li>
+   <li><b>Press Check, then Test play, then Download game.</b>Upload the downloaded .html file to your GitHub repository, and it plays on GitHub Pages like the other games.</li>
+  </ol></div>
+  <div class="card"><h3>Pictures and videos</h3>
+   <p class="hint" style="font-size:.9rem;margin:0 0 8px"><b>Pictures:</b> upload a picture from your computer (it goes inside the game file), or type a link. A good link is a path to a picture in the same GitHub repository, like <code>images/scene1.jpg</code>.</p>
+   <p class="hint" style="font-size:.9rem;margin:0"><b>Videos:</b> paste a YouTube link, or a link to an .mp4 file. Linked pictures and videos only show once the game is posted on GitHub Pages. In this builder's test play, you'll see a placeholder instead.</p></div>
+  <div class="row"><button class="btn primary" data-act="go" data-k="scene" data-id="${esc(P.start)}">Open the start scene</button><button class="btn" data-act="openNew">Start a blank scenario</button></div>
+  <p class="hint" style="margin-top:12px">The builder opens with an example (the Parking-Lot Gator) so you can see how it fits together.</p></div>`;
+}
+
+function vSettings(){
+  const m = P.meta, c = m.clock;
+  return `<div class="ed"><div class="eyebrow">Whole story</div><h1 style="margin:2px 0 14px;font-size:2rem;line-height:1.1">Story settings</h1>
+  <div class="card"><h3>Title and start card</h3>
+    <label>Title<input data-set="title" value="${esc(m.title)}"></label>
+    <label>Small label above the title <small>For example: Case file 02 · Research Analyst</small><input data-set="caseLabel" value="${esc(m.caseLabel)}"></label>
+    <label>Start card text <small>What learners read before they press Start</small><textarea data-set="blurb" rows="3">${esc(m.blurb)}</textarea></label>
+    <label>Start scene <small>The first scene learners see</small><select data-set="start">${sceneOpts(P.start)}</select></label></div>
+  <div class="card"><h3>Clock</h3><p class="lead">With the clock on, every choice costs minutes, and learners race a deadline. Missing the deadline doesn't end the game.</p>
+    <label class="chk"><input type="checkbox" data-set="clock.on"${c.on ? " checked" : ""}> Use a clock and a deadline</label>
+    ${c.on ? `<div class="sub"><div class="grid2">
+      <label>Day <small>Optional</small><input data-set="clock.day" value="${esc(c.day)}" placeholder="Monday"></label>
+      <label>Deadline name<input data-set="clock.label" value="${esc(c.label)}" placeholder="5 p.m. broadcast"></label>
+      <label>Start time<input type="time" data-set="clock.start" value="${esc(c.start)}"></label>
+      <label>Deadline<input type="time" data-set="clock.deadline" value="${esc(c.deadline)}"></label></div></div>` : ""}
+  </div></div>`;
+}
+
+function vEvidence(){
+  let h = `<div class="ed"><div class="eyebrow">Things learners collect</div><h1 style="margin:2px 0 6px;font-size:2rem;line-height:1.1">Evidence</h1>
+    <p class="hint" style="margin:0 0 14px;font-size:.92rem">Learners see evidence in their case file. To hand it out, open a scene and tick the evidence under “What happens here.”</p>`;
+  if (!P.evidence.length) h += `<div class="card empty">No evidence yet. Evidence is optional. Leave it out for a story without a case file.</div>`;
+  P.evidence.forEach((e, i) => {
+    const givers = P.scenes.filter(s => s.gives.includes(e.id));
+    h += `<div class="card"><div class="cc-top"><span class="num" style="flex:none;width:28px;height:28px;border-radius:8px;background:var(--chip);display:grid;place-items:center;font-weight:800;font-size:.82rem;color:var(--muted)">${i + 1}</span>
+      <input data-ev="${i}" data-ef="title" value="${esc(e.title)}" placeholder="Short name, e.g. School confirms" aria-label="Evidence name" style="margin:0;font-weight:600">
+      <button class="btn small danger" data-act="delEv" data-i="${i}">Delete</button></div>
+      <label>What learners read in the case file<textarea data-ev="${i}" data-ef="detail" rows="2">${esc(e.detail)}</textarea></label>
+      <p class="hint">Handed out in: ${givers.length ? givers.map(s => `<button class="btn small" data-act="go" data-k="scene" data-id="${esc(s.id)}">${esc(s.name || "Untitled scene")}</button>`).join(" ") : "no scene yet"}</p></div>`;
+  });
+  return h + `<button class="btn primary" data-act="addEv">+ Add evidence</button></div>`;
+}
+
+function vLessons(){
+  const wrongs = P.scenes.filter(s => s.wrong);
+  let h = `<div class="ed"><div class="eyebrow">What learners take away</div><h1 style="margin:2px 0 6px;font-size:2rem;line-height:1.1">Debrief lessons</h1>
+    <p class="hint" style="margin:0 0 14px;font-size:.92rem">The debrief appears after an ending. Each lesson gets a mark: ✓ did it, ○ missed it, ↻ wrong turn then fixed, ! wrong turn not fixed.</p>`;
+  if (!P.lessons.length) h += `<div class="card empty">No lessons yet.</div>`;
+  P.lessons.forEach((l, i) => {
+    h += `<div class="card"><div class="cc-top"><input data-ls="${i}" data-lf="title" value="${esc(l.title)}" placeholder="Lesson title, e.g. Trace it upstream" aria-label="Lesson title" style="margin:0;font-weight:600">
+      <button class="btn small danger" data-act="delLs" data-i="${i}">Delete</button></div>
+      <label>Lesson text<textarea data-ls="${i}" data-lf="text" rows="2">${esc(l.text)}</textarea></label>
+      <div class="grid2">
+        <label>Marked ✓ if the learner found<select data-ls="${i}" data-lf="ev">${evOpts(l.ev, "No evidence linked")}</select></label>
+        <label>Marked as a mistake if they hit<select data-ls="${i}" data-lf="wrong">${opt("", "No wrong turn linked", l.wrong)}${wrongs.map(s => opt(s.id, s.name || "Untitled scene", l.wrong)).join("")}</select></label>
+      </div></div>`;
+  });
+  return h + `<button class="btn primary" data-act="addLs">+ Add lesson</button></div>`;
+}
+
+function vCheck(){
+  let h = `<div class="ed"><div class="eyebrow">Before you share</div><h1 style="margin:2px 0 14px;font-size:2rem;line-height:1.1">Check your scenario</h1><div class="card">`;
+  if (!ISS.length) h += `<p class="big-ok">Ready to share.</p><p class="hint">Every scene connects, every wrong turn can be fixed, and learners can reach an ending.</p><div class="row" style="margin-top:12px"><button class="btn primary" data-act="testStart">Test play</button><button class="btn" data-act="export">Download game</button></div>`;
+  else ISS.forEach(i => {
+    h += `<div class="issue-row"><div><span class="sev ${i.lvl}">${i.lvl === "err" ? "Must fix" : "Check"}</span>${esc(i.msg)}</div>${i.go ? `<button class="btn small" data-act="go" data-k="${i.go.k}"${i.go.id ? ` data-id="${esc(i.go.id)}"` : ""}>Go there</button>` : ""}</div>`;
+  });
+  return h + `</div></div>`;
+}
+
+function vScene(s){
+  if (!s) return vHelp();
+  const iss = ISS.filter(i => i.sid === s.id), errs = iss.filter(i => i.lvl === "err"), warns = iss.filter(i => i.lvl !== "err");
+  const clockOn = P.meta.clock.on, wrongs = P.scenes.filter(x => x.wrong);
+  const m = s.media;
+  let mediaBody = "";
+  if (m.kind === "image"){
+    const isData = m.src.startsWith("data:");
+    mediaBody = `<div class="row" style="margin-top:10px"><label class="btn small" style="margin:0;cursor:pointer">Upload a picture<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-upload="1" hidden></label>${m.src ? `<button class="btn small ghost" data-act="clearMedia">Remove picture</button>` : ""}</div>
+      <label>…or a link to a picture <small>For example: images/scene1.jpg</small><input data-f="media.src" value="${isData ? "" : esc(m.src)}" placeholder="${isData ? "Using your uploaded picture" : "images/scene1.jpg or https://…"}"></label>
+      ${m.src ? `<img class="thumb" src="${esc(m.src)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('p'),{className:'hint',textContent:'Linked picture: it will show once the game is posted on GitHub Pages.'}))">` : ""}`;
+  } else if (m.kind === "video"){
+    mediaBody = `<label>Video link <small>YouTube, or an .mp4 file</small><input data-f="media.src" value="${esc(m.src)}" placeholder="https://youtu.be/… or videos/scene1.mp4"></label>
+      <p class="hint">Videos play in the game once it's posted on GitHub Pages. Test play here shows a placeholder.</p>`;
+  }
+  if (m.kind !== "none") mediaBody += `<label>Describe what learners see <small>For learners who use screen readers</small><textarea data-f="media.alt" rows="2">${esc(m.alt)}</textarea></label>`;
+
+  const choiceCards = s.choices.map((c, i) => {
+    const adv = c.cond || c.once || +c.need || +c.gateMin || c.fixes.length;
+    const refSel = c.cond === "has" || c.cond === "lacks"
+      ? `<select data-c="${i}" data-cf="condRef" aria-label="Evidence">${evOpts(c.condRef, "Pick evidence")}</select>`
+      : (c.cond ? `<select data-c="${i}" data-cf="condRef" aria-label="Scene">${sceneOpts(c.condRef, false, "Pick a scene")}</select>` : "");
+    return `<div class="cc">
+      <div class="cc-top"><span class="num">${i + 1}</span><input data-c="${i}" data-cf="label" value="${esc(c.label)}" placeholder="Button text, e.g. Call the school" aria-label="Button text for choice ${i + 1}">
+        <button class="btn small ghost" data-act="mvC" data-i="${i}" data-d="-1" aria-label="Move up"${i ? "" : " disabled"}>↑</button>
+        <button class="btn small ghost" data-act="mvC" data-i="${i}" data-d="1" aria-label="Move down"${i < s.choices.length - 1 ? "" : " disabled"}>↓</button>
+        <button class="btn small danger" data-act="delC" data-i="${i}">Delete</button></div>
+      <div class="grid2">
+        <label>Goes to<select data-c="${i}" data-cf="to">${sceneOpts(c.to, true, "Pick a scene")}</select></label>
+        ${clockOn ? `<label>Time it takes <small>minutes</small><input type="number" min="0" step="5" data-c="${i}" data-cf="cost" value="${+c.cost || 0}"></label>` : ""}
+      </div>
+      ${c.to && sc(c.to) ? `<p class="hint"><button class="btn small ghost" data-act="go" data-k="scene" data-id="${esc(c.to)}">Open “${esc(nm(c.to))}” →</button></p>` : ""}
+      <label>Small note under the button <small>Optional</small><input data-c="${i}" data-cf="sub" value="${esc(c.sub)}"></label>
+      <details${adv ? " open" : ""}><summary>More options: when it shows, locks, fixes</summary><div class="sub">
+        <label>Show this choice<select data-c="${i}" data-cf="cond">
+          ${opt("", "Always", c.cond)}${opt("has", "Only if the learner HAS this evidence", c.cond)}${opt("lacks", "Only if the learner does NOT have this evidence", c.cond)}${opt("visited", "Only AFTER the learner has seen this scene", c.cond)}${opt("notVisited", "Only if the learner has NOT seen this scene", c.cond)}</select></label>
+        ${refSel}
+        <label class="chk"><input type="checkbox" data-c="${i}" data-cf="once"${c.once ? " checked" : ""}> Hide this choice after the learner uses it once</label>
+        <label>Lock the button until the learner has this much evidence <small>0 means never locked</small><input type="number" min="0" data-c="${i}" data-cf="need" value="${+c.need || 0}"></label>
+        ${+c.need ? `<label>Message on the locked button<input data-c="${i}" data-cf="lockedHint" value="${esc(c.lockedHint)}" placeholder="Find at least ${+c.need} pieces of evidence first"></label>` : ""}
+        <label>Evidence check <small>The button always works, but if the learner has less than this much evidence, it goes somewhere else. 0 means no check.</small><input type="number" min="0" data-c="${i}" data-cf="gateMin" value="${+c.gateMin || 0}"></label>
+        ${+c.gateMin ? `<label>If they don't have enough, go to<select data-c="${i}" data-cf="elseTo">${sceneOpts(c.elseTo, true, "Pick a scene")}</select></label>` : ""}
+        ${wrongs.length ? `<label style="margin-bottom:0">This choice fixes these wrong turns</label><div class="chips">${wrongs.map(w => `<label class="chk"><input type="checkbox" data-c="${i}" data-fix="${esc(w.id)}"${c.fixes.includes(w.id) ? " checked" : ""}> ${esc(w.name || "Untitled scene")}</label>`).join("")}</div>` : ""}
+      </div></details></div>`;
+  }).join("");
+
+  const inbound = P.scenes.filter(x => !x.ending && x.choices.some(c => c.to === s.id || (+c.gateMin && c.elseTo === s.id)));
+  const places = [...new Set(P.scenes.map(x => x.place).filter(Boolean))];
+
+  return `<div class="ed">
+    <div class="ed-head"><div style="flex:1"><div class="eyebrow">Scene</div><input class="title-in" data-f="name" value="${esc(s.name)}" placeholder="Scene name (only you see this)" aria-label="Scene name"></div>
+      <div class="row"><button class="btn" data-act="testHere">Test from this scene</button>${P.start === s.id ? `<span class="pill">Start scene</span>` : `<button class="btn ghost" data-act="makeStart">Make this the start</button>`}</div></div>
+    ${errs.length ? `<div class="issues">${errs.map(i => `<div>${esc(i.msg)}</div>`).join("")}</div>` : ""}
+    ${warns.length ? `<div class="issues w">${warns.map(i => `<div>${esc(i.msg)}</div>`).join("")}</div>` : ""}
+    <section class="card"><h3>Where it happens</h3>
+      <label>Location <small>Shown at the top of the screen</small><input data-f="place" list="placeList" value="${esc(s.place)}" placeholder="e.g. Analytics team office"></label>
+      <datalist id="placeList">${places.map(p => `<option value="${esc(p)}">`).join("")}</datalist></section>
+    <section class="card"><h3>Picture or video</h3>
+      <label style="margin-top:0">Show<select data-f="media.kind">${opt("none", "Nothing (shows the location name)", m.kind)}${opt("image", "A picture", m.kind)}${opt("video", "A video", m.kind)}</select></label>
+      ${mediaBody}</section>
+    <section class="card"><h3>Story text</h3>
+      <textarea data-f="text" rows="8" aria-label="Story text">${esc(s.text)}</textarea>
+      <p class="hint">Leave a blank line to start a new paragraph. You can type {evidence} for how much evidence the learner has, {total} for all the evidence, and {time} for the clock time.</p>
+      <details${s.textReturn ? " open" : ""}><summary>Text when learners come back to this scene</summary>
+        <textarea data-f="textReturn" rows="4" aria-label="Text when learners come back">${esc(s.textReturn)}</textarea><p class="hint">Leave empty to show the same text every time.</p></details></section>
+    <section class="card"><h3>What happens here</h3>
+      <label style="margin-top:0">Evidence learners get in this scene</label>
+      ${P.evidence.length ? `<div class="chips">${P.evidence.map(e => `<label class="chk"><input type="checkbox" data-give="${esc(e.id)}"${s.gives.includes(e.id) ? " checked" : ""}> ${esc(e.title || "Untitled evidence")}</label>`).join("")}</div>` : `<p class="hint">No evidence in this story yet. <button class="btn small" data-act="go" data-k="evidence">Add evidence</button></p>`}
+      <label class="chk" style="margin-top:16px"><input type="checkbox" data-flag="wrong"${s.wrong ? " checked" : ""}> This scene is a wrong turn</label>
+      ${s.wrong ? `<div class="sub"><label>Name the mistake <small>Shown in a red banner and in the debrief</small><input data-f="wrong" value="${esc(s.wrong)}" placeholder="e.g. Trusted an AI detector's score"></label></div>` : ""}
+      <label class="chk"><input type="checkbox" data-f="ending"${s.ending ? " checked" : ""}> This scene is an ending</label>
+      ${s.ending ? `<div class="sub"><label>One-line result for the debrief<input data-f="outcome" value="${esc(s.outcome)}" placeholder="e.g. You debunked the photo on air."></label></div>` : ""}
+    </section>
+    <section class="card"><h3>Choices</h3>
+      ${s.ending ? `<p class="hint" style="margin:0">This is an ending, so learners see one button: “See how you did,” which opens the debrief.</p>` :
+        `${choiceCards || `<p class="empty">No choices yet.</p>`}<button class="btn primary" data-act="addC">+ Add choice</button>`}
+    </section>
+    <section class="card"><h3>Choices that lead here</h3>
+      ${inbound.length ? `<div class="links">${inbound.map(x => `<button class="btn small" data-act="go" data-k="scene" data-id="${esc(x.id)}">${esc(x.name || "Untitled scene")}</button>`).join("")}</div>` : `<p class="hint" style="margin:0">${P.start === s.id ? "This is the start scene." : "No choice leads here yet."}</p>`}
+    </section>
+    <div class="row"><button class="btn" data-act="dupScene">Duplicate scene</button><button class="btn danger" data-act="delScene">Delete scene</button></div>
+  </div>`;
+}
+
+function renderMain(keepScroll){
+  const main = $("main"), y = main.scrollTop, wy = window.scrollY;
+  const s = view.k === "scene" ? sc(view.id) : null;
+  if (view.k === "scene" && !s) view = { k: "help" };
+  main.innerHTML = view.k === "settings" ? vSettings() : view.k === "evidence" ? vEvidence() : view.k === "lessons" ? vLessons() : view.k === "check" ? vCheck() : view.k === "scene" ? vScene(s) : vHelp();
+  if (keepScroll){ main.scrollTop = y; window.scrollTo(0, wy); } else { main.scrollTop = 0; }
+}
+function renderAll(keepScroll){ runChecks(); renderSide(); renderMain(keepScroll); }
+function goView(k, id){ view = { k, id }; renderAll(false); if (window.innerWidth <= 860) $("main").scrollIntoView({ block: "start" }); }
+
+/* ---------- editing ---------- */
+function setPath(obj, path, v){ const ks = path.split("."); let o = obj; ks.slice(0, -1).forEach(k => o = o[k]); o[ks[ks.length - 1]] = v; }
+const val = t => t.type === "checkbox" ? t.checked : t.type === "number" ? Math.max(0, Math.round(+t.value || 0)) : t.value;
+function makeSceneFor(label){
+  const ns = blankScene({ name: label ? "After: " + label.slice(0, 40) : "New scene", place: (sc(view.id) || {}).place || "" });
+  P.scenes.push(ns); toast(`Made a new scene: “${ns.name}.” Open it from the list on the left.`);
+  return ns.id;
+}
+function apply(t){
+  const s = view.k === "scene" ? sc(view.id) : null, d = t.dataset;
+  if (d.set != null){
+    if (d.set === "start") P.start = t.value; else setPath(P.meta, d.set, val(t));
+  } else if (d.ev != null){ P.evidence[+d.ev][d.ef] = t.value; }
+  else if (d.ls != null){ P.lessons[+d.ls][d.lf] = t.value; }
+  else if (!s) return;
+  else if (d.f){
+    if (d.f === "media.src" && s.media.src.startsWith("data:") && !t.value) return;
+    setPath(s, d.f, val(t));
+  } else if (d.give){ s.gives = t.checked ? [...new Set([...s.gives, d.give])] : s.gives.filter(x => x !== d.give); }
+  else if (d.flag === "wrong"){ s.wrong = t.checked ? (s.wrong || "Wrong turn") : ""; if (!t.checked) cleanupWrong(s.id); }
+  else if (d.c != null){
+    const c = s.choices[+d.c];
+    if (d.fix){ c.fixes = t.checked ? [...new Set([...c.fixes, d.fix])] : c.fixes.filter(x => x !== d.fix); }
+    else {
+      let v = val(t);
+      if ((d.cf === "to" || d.cf === "elseTo") && v === "__new") v = makeSceneFor(c.label);
+      if (d.cf === "cond") c.condRef = "";
+      c[d.cf] = v;
+    }
+  }
+  save();
+}
+function cleanupWrong(id){
+  P.scenes.forEach(x => x.choices.forEach(c => c.fixes = c.fixes.filter(f => f !== id)));
+  P.lessons.forEach(l => { if (l.wrong === id) l.wrong = ""; });
+}
+const isText = t => t.matches("textarea, input:not([type]), input[type=text], input[type=number], input[type=time]");
+let liveT = null;
+$("main").addEventListener("input", e => {
+  const t = e.target; if (!isText(t)) return;
+  apply(t);
+  clearTimeout(liveT); liveT = setTimeout(() => { runChecks(); renderSide(); }, 300);
+});
+$("main").addEventListener("change", e => {
+  const t = e.target;
+  if (t.matches("input[type=file][data-upload]")){ upload(t); return; }
+  if (isText(t)){ if (t.type === "number") renderAll(true); return; }
+  apply(t); renderAll(true);
+});
+function upload(input){
+  const f = input.files && input.files[0], s = sc(view.id); if (!f || !s) return;
+  if (!/^image\/(png|jpeg|gif|webp)$/.test(f.type)){ toast("Please pick a JPG, PNG, GIF or WebP picture."); return; }
+  const r = new FileReader();
+  r.onload = () => {
+    s.media.kind = "image"; s.media.src = r.result; save(); renderAll(true);
+    toast(f.size > 700000 ? `Added. This picture is ${(f.size / 1048576).toFixed(1)} MB, which makes the game slow to load. A smaller picture is better.` : "Picture added.");
+  };
+  r.readAsDataURL(f);
+}
+
+/* ---------- clicks ---------- */
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b || b.closest("#layer")) return;
+  const a = b.dataset.act, s = view.k === "scene" ? sc(view.id) : null, i = +b.dataset.i;
+  if (a === "go") return goView(b.dataset.k, b.dataset.id);
+  if (a === "addScene"){ const ns = blankScene({ name: "New scene " + (P.scenes.length + 1) }); P.scenes.push(ns); save(); return goView("scene", ns.id); }
+  if (a === "testStart") return openTest(null);
+  if (a === "testHere" && s) return openTest(s.id);
+  if (a === "export") return exportDialog();
+  if (a === "openNew") return openNewDialog();
+  if (a === "addEv"){ P.evidence.push({ id: uid("e"), title: "", detail: "" }); save(); renderAll(true); const ins = $("main").querySelectorAll('[data-ef="title"]'); ins[ins.length - 1]?.focus(); return; }
+  if (a === "delEv"){
+    const ev = P.evidence[i]; if (!(await ask(`Delete the evidence “${ev.title || "Untitled"}”?`, "Delete"))) return;
+    P.evidence.splice(i, 1);
+    P.scenes.forEach(x => { x.gives = x.gives.filter(g => g !== ev.id); x.choices.forEach(c => { if (c.condRef === ev.id){ c.cond = ""; c.condRef = ""; } }); });
+    P.lessons.forEach(l => { if (l.ev === ev.id) l.ev = ""; });
+    save(); return renderAll(true);
+  }
+  if (a === "addLs"){ P.lessons.push({ id: uid("l"), title: "", text: "", ev: "", wrong: "" }); save(); return renderAll(true); }
+  if (a === "delLs"){ if (!(await ask(`Delete the lesson “${P.lessons[i].title || "Untitled"}”?`, "Delete"))) return; P.lessons.splice(i, 1); save(); return renderAll(true); }
+  if (!s) return;
+  if (a === "makeStart"){ P.start = s.id; save(); return renderAll(true); }
+  if (a === "addC"){ s.choices.push(blankChoice()); save(); renderAll(true); const ins = $("main").querySelectorAll('[data-cf="label"]'); ins[ins.length - 1]?.focus(); return; }
+  if (a === "delC"){ if (!(await ask(`Delete choice ${i + 1}${s.choices[i].label ? ` (“${s.choices[i].label}”)` : ""}?`, "Delete"))) return; s.choices.splice(i, 1); save(); return renderAll(true); }
+  if (a === "mvC"){ const j = i + +b.dataset.d; if (j < 0 || j >= s.choices.length) return; [s.choices[i], s.choices[j]] = [s.choices[j], s.choices[i]]; save(); return renderAll(true); }
+  if (a === "clearMedia"){ s.media.src = ""; save(); return renderAll(true); }
+  if (a === "dupScene"){
+    const copy = normalize({ scenes: [JSON.parse(JSON.stringify(s))] }).scenes[0];
+    copy.id = uid("s"); copy.name = (s.name || "Scene") + " (copy)"; copy.choices.forEach(c => c.id = uid("c"));
+    P.scenes.splice(P.scenes.indexOf(s) + 1, 0, copy); save(); return goView("scene", copy.id);
+  }
+  if (a === "delScene"){
+    if (P.scenes.length === 1){ toast("A scenario needs at least one scene."); return; }
+    const links = P.scenes.filter(x => x.choices.some(c => c.to === s.id || c.elseTo === s.id)).length;
+    if (!(await ask(`Delete the scene “${s.name || "Untitled scene"}”?${links ? ` ${links} other scene${links > 1 ? "s have choices" : " has a choice"} that lead here; those choices will need a new “Goes to.”` : ""}`, "Delete scene"))) return;
+    P.scenes = P.scenes.filter(x => x !== s);
+    P.scenes.forEach(x => x.choices.forEach(c => { if (c.to === s.id) c.to = ""; if (c.elseTo === s.id) c.elseTo = ""; if (c.condRef === s.id){ c.cond = ""; c.condRef = ""; } }));
+    cleanupWrong(s.id);
+    if (P.start === s.id) P.start = P.scenes[0].id;
+    save(); return goView("help");
+  }
+});
+
+/* ---------- dialogs + toast ---------- */
+let toastT = null;
+function toast(msg){ const t = $("toast"); t.textContent = msg; t.className = "toast on"; clearTimeout(toastT); toastT = setTimeout(() => t.className = "toast", 4200); }
+let lastFocus = null;
+function dialog(html, onClick){
+  lastFocus = document.activeElement;
+  $("dlg").innerHTML = html; $("dlgBack").hidden = false;
+  $("dlg").onclick = onClick;
+  ($("dlg").querySelector("button.primary") || $("dlg").querySelector("button"))?.focus();
+}
+function closeDialog(){ $("dlgBack").hidden = true; $("dlg").innerHTML = ""; lastFocus?.focus?.(); }
+$("dlgBack").addEventListener("click", e => { if (e.target === $("dlgBack")) closeDialog(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("dlgBack").hidden){ closeDialog(); } });
+function ask(msg, okLabel){
+  return new Promise(res => {
+    dialog(`<h2>Are you sure?</h2><p>${esc(msg)}</p><div class="row"><button class="btn danger" data-r="1">${esc(okLabel)}</button><button class="btn primary" data-r="0">Cancel</button></div>`,
+      e => { const b = e.target.closest("[data-r]"); if (!b) return; closeDialog(); res(b.dataset.r === "1"); });
+  });
+}
+
+/* ---------- open / new ---------- */
+function openNewDialog(){
+  dialog(`<h2>Open or start new</h2>
+    <p>Starting new replaces what's in the builder now. If you want to keep it, use Download game, then Save project file, first.</p>
+    <div class="row" style="flex-direction:column;align-items:stretch">
+      <button class="btn primary" data-o="blank">Start a blank scenario</button>
+      <button class="btn" data-o="example">Load the example (Parking-Lot Gator)</button>
+      <button class="btn" data-o="open">Open a project file (.json)</button>
+      <button class="btn ghost" data-o="cancel">Cancel</button></div>`,
+    e => {
+      const b = e.target.closest("[data-o]"); if (!b) return;
+      const o = b.dataset.o; closeDialog();
+      if (o === "blank"){ P = blankProject(); save(); goView("settings"); toast("New scenario started. Give it a title first."); }
+      if (o === "example"){ P = exampleProject(); save(); goView("help"); toast("Example loaded."); }
+      if (o === "open") $("openFile").click();
+    });
+}
+$("openFile").addEventListener("change", e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try { P = normalize(JSON.parse(r.result)); save(); goView("help"); toast(`Opened “${P.meta.title}.”`); }
+    catch (err){ toast("That file isn't a scenario project. Choose the .json file you saved from this builder."); }
+    e.target.value = "";
+  };
+  r.readAsText(f);
+});
+
+/* ---------- export ---------- */
+let DL = null;
+(async () => { try { if (window.claude && typeof window.claude.use === "function") DL = await window.claude.use("downloads"); } catch (e) { DL = null; } })();
+const slug = s => (String(s || "scenario").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "scenario");
+function gameHTML(){
+  const data = JSON.stringify(P).replace(/</g, "\\u003c").split(String.fromCharCode(8232)).join("\\u2028").split(String.fromCharCode(8233)).join("\\u2029");
+  const css = $("playerCSS").textContent;
+  const end = "</" + "script>";
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(P.meta.title || "Scenario")}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=VT323&display=swap" rel="stylesheet">
+<style>html,body{margin:0}${css}</style>
+</head>
+<body>
+<div id="game"></div>
+<script>
+const SCENARIO = ${data};
+${mountPlayer.toString()}
+mountPlayer(document.getElementById("game"), SCENARIO, {});
+${end}
+</body>
+</html>`;
+}
+async function saveFile(name, data, mime){
+  if (DL){
+    try { await DL.save({ filename: name, data }); toast(`Saved ${name}.`); return; }
+    catch (e){ if (e && e.code === "declined"){ toast("Download cancelled."); return; } if (e && e.code === "rate_limited"){ toast("Another download is waiting. Try again in a moment."); return; } }
+  }
+  try {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type: mime })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    toast(`Downloading ${name}. If nothing happens, use the Copy button instead.`);
+  } catch (e){ toast("Downloads don't work here. Use the Copy button instead."); }
+}
+async function copyText(text, what){
+  try { await navigator.clipboard.writeText(text); toast(`Copied the ${what}.`); }
+  catch (e){
+    const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch (x) {}
+    ta.remove(); toast(ok ? `Copied the ${what}.` : "Copying was blocked here. Try Download instead.");
+  }
+}
+function exportDialog(){
+  runChecks();
+  const errs = ISS.filter(i => i.lvl === "err").length, file = slug(P.meta.title) + ".html";
+  dialog(`<h2>Download your game</h2>
+    ${errs ? `<p style="color:var(--err);font-weight:600">${errs} thing${errs > 1 ? "s" : ""} must be fixed first, or learners could get stuck. <button class="btn small" data-x="check">See what to fix</button></p>` : ""}
+    <p><b>Game file</b> (${esc(file)}): one file learners play in a browser.</p>
+    <div class="row"><button class="btn primary" data-x="game">Download game file</button><button class="btn" data-x="copygame">Copy game code</button></div>
+    <ol style="margin-top:14px">
+      <li>In your GitHub repository, choose Add file, then Upload files, and upload ${esc(file)}.</li>
+      <li>If you linked pictures like images/scene1.jpg, upload those into the same repository, in the same folders.</li>
+      <li>After a minute, the game is at https://your-username.github.io/your-repository/${esc(file)}.</li>
+    </ol>
+    <p style="margin-top:16px"><b>Project file</b> (.json): keep this to edit the scenario later, or send it to a co-designer to open in this builder.</p>
+    <div class="row"><button class="btn" data-x="proj">Save project file</button><button class="btn" data-x="copyproj">Copy project code</button><button class="btn ghost" data-x="close">Close</button></div>`,
+    e => {
+      const b = e.target.closest("[data-x]"); if (!b) return;
+      const x = b.dataset.x;
+      if (x === "game") saveFile(file, gameHTML(), "text/html");
+      if (x === "copygame") copyText(gameHTML(), "game code. Paste it into a new file named " + file);
+      if (x === "proj") saveFile(slug(P.meta.title) + ".json", JSON.stringify(P, null, 2), "application/json");
+      if (x === "copyproj") copyText(JSON.stringify(P, null, 2), "project code");
+      if (x === "check"){ closeDialog(); goView("check"); }
+      if (x === "close") closeDialog();
+    });
+}
+
+/* ---------- test play ---------- */
+let player = null;
+function openTest(startId){
+  const layer = $("layer"); layer.hidden = false;
+  document.body.style.overflow = "hidden";
+  player = mountPlayer(layer, JSON.parse(JSON.stringify(P)), { startScene: startId || null, onClose: closeTest });
+}
+function closeTest(){ if (player){ player.destroy(); player = null; } $("layer").hidden = true; document.body.style.overflow = ""; }
+
+renderAll(false);
+}
+</script>
+</body>
+</html>
